@@ -1,0 +1,94 @@
+name: Build H3 Comfy image
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Built-in GitHub token only; no H3 password or Civitai token exists in Actions.
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: h3-comfy-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      # Do not upload a separate Docker build-record artifact.
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check safe repository contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s h3sm.enc
+          # Explicit file allowlist also catches accidentally force-added plaintext.
+          python - <<'PY'
+          import subprocess
+          allowed = {'Dockerfile','.dockerignore','.gitignore','.gitattributes',
+            'README.md','start.sh','unlock_node.py','install_nodes.py','download_models.py',
+            'h3_server_downloads.sh','tg_watcher.py','h3sm.enc','pack_node.py',
+            'Encrypt-Node.ps1','.github/workflows/build.yml'}
+          files = set(subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0'))
+          assert files <= allowed, 'Unexpected tracked files: review repository before building'
+          from pathlib import Path
+          first = Path('h3sm.enc').read_bytes()[0]
+          tag = first & 63 if first & 64 else (first >> 2) & 15
+          assert first & 128 and tag == 3, 'Expected a symmetric OpenPGP encrypted archive'
+          PY
+      - name: Free runner disk before the large base pull
+        shell: bash
+        run: |
+          # Only the disposable GitHub-hosted runner is cleaned, never your PC.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost
+          # These preinstalled SDKs/browsers are unused by this Linux image build.
+          sudo rm -rf /usr/local/.ghcup /usr/local/share/powershell /usr/local/share/chromium
+          sudo rm -rf /opt/google /opt/microsoft /opt/az /usr/share/swift /usr/local/julia*
+          sudo apt-get clean
+          sudo rm -rf /var/lib/apt/lists/*
+          docker system prune -af --volumes
+          df -h /
+          # 45 GB was a conservative estimate, not a measured minimum.
+          # Attempt the direct-push build on this SAME free runner even below it.
+          free_kb=$(df -Pk / | awk 'NR==2 {print $4}')
+          echo "Free space after cleanup: $((free_kb / 1024 / 1024)) GiB"
+          if [ "$free_kb" -lt 45000000 ]; then
+            echo 'Below the previous estimate; proceeding with direct registry push, no local image load.'
+          fi
+      - name: Compute image name and unique dated tag
+        id: names
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "image=ghcr.io/$owner/h3-comfy" >> "$GITHUB_OUTPUT"
+          echo "dated=$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push (no decryption during build)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          load: false
+          tags: |
+            ${{ steps.names.outputs.image }}:latest
+            ${{ steps.names.outputs.image }}:${{ steps.names.outputs.dated }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Do not create large separate Actions cache/artifact uploads.
+          provenance: false
+      - name: Show image addresses
+        run: |
+          echo 'Image: ${{ steps.names.outputs.image }}:latest' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Dated: ${{ steps.names.outputs.image }}:${{ steps.names.outputs.dated }}' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Make the ghcr.io package PUBLIC before using it without registry credentials.' >> "$GITHUB_STEP_SUMMARY"

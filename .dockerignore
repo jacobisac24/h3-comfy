@@ -1,0 +1,16 @@
+# Deny everything; only these exact build inputs may leave the PC.
+**
+!Dockerfile
+!install_nodes.py
+!start.sh
+!unlock_node.py
+!download_models.py
+!h3_server_downloads.sh
+!tg_watcher.py
+!h3sm.enc
+# Never send plaintext node folders or Python caches to the builder.
+**/__pycache__
+**/ComfyUI-H3-SceneManager
+**/*.tar
+**/*.tar.gz
+**/*.zip

@@ -1,0 +1,27 @@
+# Allowlist: source node folders, plaintext archives and credentials stay out.
+*
+!.gitignore
+!.dockerignore
+!.gitattributes
+!Dockerfile
+!README.md
+!install_nodes.py
+!start.sh
+!unlock_node.py
+!download_models.py
+!h3_server_downloads.sh
+!tg_watcher.py
+!pack_node.py
+!Encrypt-Node.ps1
+!h3sm.enc
+!.github/
+.github/*
+!.github/workflows/
+.github/workflows/*
+!.github/workflows/build.yml
+# Explicit safeguards in addition to the allowlist above.
+**/__pycache__/
+**/ComfyUI-H3-SceneManager/
+*.tar
+*.tar.gz
+*.zip
