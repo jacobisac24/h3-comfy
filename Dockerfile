@@ -43,7 +43,7 @@ RUN printf '%s\n' '#!/bin/bash' 'bash /opt/h3/start.sh --prepare' \
 
 # Preserve Vast's authenticated routing: external 8188 -> internal 18188.
 # RunPod gets a direct 8188 listener selected in start.sh, with no port collision.
-ENV PORTAL_CONFIG="localhost:8188:18188:/:ComfyUI|localhost:8080:18080:/:Jupyter" \
+ENV PORTAL_CONFIG="localhost:1111:11111:/:Instance Portal|localhost:8188:18188:/:ComfyUI|localhost:8080:18080:/:Jupyter" \
     OPEN_BUTTON_PORT="1111"
 EXPOSE 8188 8080 1111 22
 ENTRYPOINT ["/opt/h3/start.sh"]

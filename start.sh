@@ -7,14 +7,14 @@ prepare_h3() {
     if ! /venv/main/bin/python /opt/h3/unlock_node.py; then
         echo 'H3: unlock preparation failed; continuing without SceneManager.'
     fi
-    if [[ -n "${CIVITAI_TOKEN:-}" || -n "${LORA_URLS:-}" ]]; then
+    if [[ -n "${CIVITAI_TOKEN:-}" || -n "${LORA_URLS:-}" || -n "${HF_TOKEN:-}" ]]; then
         mkdir -p "$H3_LOG_DIR"
         # Downloader logs only model names/status, never URLs or secret values.
         nohup bash /root/h3_server_downloads.sh \
             > "$H3_LOG_DIR/downloads.log" 2>&1 < /dev/null &
         echo "H3: model/LoRA downloader started; see $H3_LOG_DIR/downloads.log"
     else
-        echo 'H3: CIVITAI_TOKEN and LORA_URLS are missing; automatic downloads skipped.'
+        echo 'H3: CIVITAI_TOKEN, HF_TOKEN and LORA_URLS are missing; automatic downloads skipped.'
     fi
     # Telegram watcher is deliberately NOT started.
 }

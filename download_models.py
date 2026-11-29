@@ -47,6 +47,27 @@ def lora_files():
             print('H3: invalid LoRA link skipped (use a direct HTTPS download link).', flush=True)
     return items
 
+def hf_lora_files():
+    # All .safetensors files of a (private) Hugging Face repo, kept under their real names.
+    repo, token = os.environ.get('HF_LORA_REPO', '').strip(), os.environ.get('HF_TOKEN', '').strip()
+    if not repo or not token:
+        return []
+    try:
+        request = urllib.request.Request(f'https://huggingface.co/api/models/{repo}/tree/main?recursive=true',
+                                         headers={'Authorization': 'Bearer ' + token, 'User-Agent': 'H3-model-downloader'})
+        with urllib.request.urlopen(request, timeout=60) as r:
+            tree = json.load(r)
+    except Exception:
+        print('H3: could not list the Hugging Face LoRA repo (check HF_LORA_REPO and HF_TOKEN).', flush=True)
+        return []
+    items = []
+    for entry in tree:
+        path = entry.get('path', '')
+        if entry.get('type') == 'file' and path.lower().endswith('.safetensors'):
+            items.append((Path(path).name, 'loras', f'https://huggingface.co/{repo}/resolve/main/{path}', 'hf'))
+    print(f'H3: {len(items)} LoRAs found in the Hugging Face repo.', flush=True)
+    return items
+
 def signed_url(url):
     # Do not forward the Civitai bearer token to a different host.
     token = os.environ.get('CIVITAI_TOKEN', '')
@@ -66,7 +87,8 @@ def signed_url(url):
         return location
 
 def download(item):
-    name, folder, url = item
+    name, folder, url = item[:3]
+    hf_auth = len(item) > 3 and item[3] == 'hf'
     root = Path(os.environ.get('COMFY_DIR', '/workspace/ComfyUI')) / 'models' / folder
     root.mkdir(parents=True, exist_ok=True)
     final = root / name
@@ -84,9 +106,13 @@ def download(item):
                    '--allow-overwrite=true', '--max-connection-per-server=8', '--split=8',
                    '--min-split-size=1M', '--max-tries=5', '--retry-wait=5',
                    '--connect-timeout=30', '--timeout=60', '--summary-interval=0',
-                   '--console-log-level=error', '--download-result=hide',
-                   '--dir=' + str(root), '--out=' + part.name]
-        result = subprocess.run(command, input=(url + '\n').encode(),
+                   '--console-log-level=error', '--download-result=hide']
+        # aria2 ignores a global --out for links read from --input-file, which saved Hugging Face files
+        # under hash names: give dir/out (and the private token header) per link, inside the stdin input.
+        spec = url + '\n  dir=' + str(root) + '\n  out=' + part.name + '\n'
+        if hf_auth:
+            spec += '  header=Authorization: Bearer ' + os.environ.get('HF_TOKEN', '') + '\n'
+        result = subprocess.run(command, input=spec.encode(),
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if result.returncode or not part.is_file() or part.stat().st_size == 0:
             raise ValueError('Transfer incomplete')
@@ -109,10 +135,10 @@ def download(item):
 
 def main():
     # Base models retain their original CIVITAI_TOKEN gate; LoRAs work independently.
-    items = (FILES if os.environ.get('CIVITAI_TOKEN') else []) + lora_files()
+    items = (FILES if os.environ.get('CIVITAI_TOKEN') else []) + lora_files() + hf_lora_files()
     if len(sys.argv) > 1 and sys.argv[1] == 'status':
         base = Path(os.environ.get('COMFY_DIR', '/workspace/ComfyUI')) / 'models'
-        for name, folder, _ in FILES + lora_files():
+        for name, folder, *_ in FILES + lora_files() + hf_lora_files():
             p = base / folder / name
             if p.is_file():
                 print(f'EXISTS {p.stat().st_size / 1e9:.2f} GB  {name}')
