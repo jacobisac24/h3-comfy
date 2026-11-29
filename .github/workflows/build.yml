@@ -32,7 +32,7 @@ jobs:
           allowed = {'Dockerfile','.dockerignore','.gitignore','.gitattributes',
             'README.md','start.sh','unlock_node.py','install_nodes.py','download_models.py',
             'h3_server_downloads.sh','tg_watcher.py','h3sm.enc','pack_node.py',
-            'Encrypt-Node.ps1','.github/workflows/build.yml'}
+            'Encrypt-Node.ps1','.github/workflows/build.yml','h3_progress/__init__.py'}
           files = set(subprocess.check_output(['git','ls-files','-z']).decode().strip('\0').split('\0'))
           assert files <= allowed, 'Unexpected tracked files: review repository before building'
           from pathlib import Path
