@@ -25,3 +25,5 @@
 *.tar
 *.tar.gz
 *.zip
+!h3_progress/
+!h3_progress/__init__.py

@@ -33,6 +33,7 @@ RUN rm -f /provisioning.yaml
 COPY h3sm.enc /opt/h3/h3sm.enc
 COPY start.sh unlock_node.py download_models.py /opt/h3/
 COPY h3_server_downloads.sh tg_watcher.py /root/
+COPY h3_progress/__init__.py /opt/workspace-internal/ComfyUI/custom_nodes/h3_progress/__init__.py
 # Stage 60 is after workspace sync (36), before Supervisor starts (65).
 RUN printf '%s\n' '#!/bin/bash' 'bash /opt/h3/start.sh --prepare' \
       > /etc/vast_boot.d/60-h3.sh && \
